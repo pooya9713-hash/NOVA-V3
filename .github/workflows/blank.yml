@@ -1,0 +1,61 @@
+name: NOVA Android Build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+
+      - name: Find NOVA project
+        id: locate
+        shell: bash
+        run: |
+          FILE=$(find . -name settings.gradle.kts \
+            -not -path '*/.gradle/*' -print -quit)
+
+          if [ -z "$FILE" ]; then
+            echo "settings.gradle.kts not found!"
+            exit 1
+          fi
+
+          DIR=$(dirname "$FILE")
+          echo "project_dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "NOVA project found in: $DIR"
+
+      - name: Build APK
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Run tests
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle --no-daemon --stacktrace testDebugUnitTest
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-V3-APK
+          path: ${{ steps.locate.outputs.project_dir }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
